@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Scheduling Simulator</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #1a2233; --panel2: #222c42; --text: #e8ecf4;
+    --muted: #9aa7bd; --accent: #4f8cff; --border: #2e3a55;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--bg); color: var(--text); padding: 24px;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 24px; }
+  header h1 { margin: 0 0 6px; font-size: 28px; }
+  header p { margin: 0; color: var(--muted); }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 20px;
+  }
+  .card h2 { margin: 0 0 14px; font-size: 20px; }
+  table { border-collapse: collapse; width: 100%; }
+  .input-table th, .input-table td, .results-table th, .results-table td {
+    border: 1px solid var(--border); padding: 8px 10px; text-align: center;
+  }
+  .input-table th, .results-table th { background: var(--panel2); }
+  .input-table input {
+    width: 72px; padding: 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); text-align: center; font-size: 14px;
+  }
+  .pid { font-weight: 700; color: var(--accent); }
+  .pid-cell { font-weight: 700; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+  button {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 9px 16px; font-size: 14px; cursor: pointer; font-weight: 600;
+  }
+  button:hover { filter: brightness(1.1); }
+  button.secondary { background: var(--panel2); border: 1px solid var(--border); }
+  .del-btn { background: transparent; color: var(--muted); padding: 4px 8px; font-weight: 700; }
+  .del-btn:hover { color: #ff6b6b; }
+  .alg-list { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; }
+  .alg-list label { display: flex; gap: 6px; align-items: center; color: var(--text); font-size: 14px; }
+  .quantum-box { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--muted); }
+  .quantum-box input {
+    width: 72px; padding: 6px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); text-align: center;
+  }
+  #error { color: #ff6b6b; font-weight: 600; margin-top: 10px; min-height: 18px; }
+  .gantt {
+    display: flex; height: 52px; border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; margin-bottom: 4px;
+  }
+  .gantt-block {
+    display: flex; align-items: center; justify-content: center;
+    color: #0b0f18; font-weight: 700; font-size: 13px;
+    border-right: 1px solid rgba(0,0,0,.25); min-width: 0; overflow: hidden;
+  }
+  .gantt-block.idle { background: #3a4560; color: var(--muted); font-weight: 500; }
+  .gantt-times { position: relative; height: 20px; margin-bottom: 16px; }
+  .tick { position: absolute; transform: translateX(-50%); color: var(--muted); font-size: 12px; }
+  .averages { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .avg-chip {
+    background: var(--panel2); border: 1px solid var(--border);
+    padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 14px;
+  }
+  .summary-card { border-color: var(--accent); }
+  .best-row { background: rgba(79, 140, 255, .15); font-weight: 700; }
+  .best-note { color: var(--muted); }
+  .trace summary { cursor: pointer; color: var(--accent); margin-top: 12px; }
+  .trace ol { color: var(--muted); line-height: 1.7; }
+  footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CPU Scheduling Simulator</h1>
+    <p>FCFS &middot; SJF &middot; SRTF &middot; Priority (preemptive &amp; non-preemptive) &middot; Round Robin</p>
+  </header>
+
+  <section class="card">
+    <h2>Processes</h2>
+    <table class="input-table">
+      <thead>
+        <tr><th>Process</th><th>Arrival Time</th><th>Burst Time</th><th>Priority</th><th></th></tr>
+      </thead>
+      <tbody id="proc-body"></tbody>
+    </table>
+    <div class="controls">
+      <button id="add-proc" class="secondary">+ Add process</button>
+      <button id="sample-default" class="secondary">Sample: mixed</button>
+      <button id="sample-priority" class="secondary">Sample: priority</button>
+      <button id="sample-rr" class="secondary">Sample: round robin</button>
+      <button id="clear" class="secondary">Clear</button>
+    </div>
+    <div class="alg-list">
+      <label><input type="checkbox" class="alg-check" value="fcfs" checked> FCFS</label>
+      <label><input type="checkbox" class="alg-check" value="sjf" checked> SJF (non-preemptive)</label>
+      <label><input type="checkbox" class="alg-check" value="srtf" checked> SRTF (preemptive)</label>
+      <label><input type="checkbox" class="alg-check" value="priority-np" checked> Priority (non-preemptive)</label>
+      <label><input type="checkbox" class="alg-check" value="priority-p" checked> Priority (preemptive)</label>
+      <label><input type="checkbox" class="alg-check" value="rr" checked> Round Robin</label>
+    </div>
+    <div class="quantum-box">
+      <label for="quantum">Time quantum (Round Robin):</label>
+      <input type="number" id="quantum" min="1" value="2">
+    </div>
+    <div class="controls">
+      <button id="run">Run simulation</button>
+    </div>
+    <div id="error"></div>
+  </section>
+
+  <div id="results"></div>
+
+  <footer>Waiting Time = Turnaround &minus; Burst &middot; Turnaround = Completion &minus; Arrival &middot; Smaller priority number = higher priority</footer>
+</div>
+<script>
+/* CPU Scheduling Simulator - core engine
+ * Conventions (grounded in the course lecture Ch6 + tutorial sheet):
+ *  - Turnaround Time = Completion Time - Arrival Time
+ *  - Waiting Time    = Turnaround Time - Burst Time
+ *  - Priority: smaller integer = HIGHER priority
+ *  - SJF is non-preemptive; SRTF is preemptive SJF
+ *  - Round Robin: a process that arrives while another is running enters the
+ *    ready queue BEFORE the process that has just used up its quantum
+ *  - Ties broken by arrival time, then by input order
+ * Works in Node and in the browser (window.CpuScheduler).
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.CpuScheduler = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  // processes: [{id, arrival, burst, priority}] in user input order.
+  // Returns {gantt:[{id,start,end}], rows:[{id,arrival,burst,priority,completion,turnaround,waiting}], avgWaiting, avgTurnaround, trace:[..]}
+  function run(processes, algorithm, options) {
+    options = options || {};
+    var procs = processes.map(function (p, i) {
+      return {
+        id: p.id,
+        arrival: Number(p.arrival),
+        burst: Number(p.burst),
+        priority: p.priority === undefined || p.priority === null || p.priority === "" ? null : Number(p.priority),
+        index: i,
+        remaining: Number(p.burst),
+        completion: null,
+      };
+    });
+    var gantt, trace = [];
+    switch (algorithm) {
+      case "fcfs": gantt = fcfs(procs); break;
+      case "sjf": gantt = nonPreemptive(procs, function (p) { return p.burst; }); break;
+      case "srtf": gantt = preemptive(procs, function (p) { return p.remaining; }); break;
+      case "priority-np": gantt = nonPreemptive(procs, function (p) { return p.priority; }); break;
+      case "priority-p": gantt = preemptive(procs, function (p) { return p.priority; }); break;
+      case "rr": {
+        var out = roundRobin(procs, Number(options.quantum) || 1);
+        gantt = out.gantt; trace = out.trace;
+        break;
+      }
+      default: throw new Error("Unknown algorithm: " + algorithm);
+    }
+    gantt = mergeSameId(gantt);
+    var rows = procs
+      .slice()
+      .sort(function (a, b) { return a.index - b.index; })
+      .map(function (p) {
+        var tat = p.completion - p.arrival;
+        return {
+          id: p.id,
+          arrival: p.arrival,
+          burst: p.burst,
+          priority: p.priority,
+          completion: p.completion,
+          turnaround: tat,
+          waiting: tat - p.burst,
+        };
+      });
+    var avgTAT = rows.reduce(function (s, r) { return s + r.turnaround; }, 0) / rows.length;
+    var avgWT = rows.reduce(function (s, r) { return s + r.waiting; }, 0) / rows.length;
+    return {
+      algorithm: algorithm,
+      gantt: gantt,
+      rows: rows,
+      avgTurnaround: round2(avgTAT),
+      avgWaiting: round2(avgWT),
+      trace: trace,
+    };
+  }
+
+  function round2(x) { return Math.round(x * 100) / 100; }
+
+  function mergeSameId(gantt) {
+    var out = [];
+    gantt.forEach(function (seg) {
+      if (seg.end <= seg.start) return;
+      var last = out[out.length - 1];
+      if (last && last.id === seg.id && last.end === seg.start) last.end = seg.end;
+      else out.push({ id: seg.id, start: seg.start, end: seg.end });
+    });
+    return out;
+  }
+
+  function fcfs(procs) {
+    var gantt = [];
+    var t = 0;
+    procs
+      .slice()
+      .sort(function (a, b) { return a.arrival - b.arrival || a.index - b.index; })
+      .forEach(function (p) {
+        if (p.arrival > t) { gantt.push({ id: null, start: t, end: p.arrival }); t = p.arrival; }
+        gantt.push({ id: p.id, start: t, end: t + p.burst });
+        t += p.burst;
+        p.completion = t;
+      });
+    return gantt;
+  }
+
+  // Non-preemptive selection by keyFn (SJF: burst; Priority-NP: priority).
+  function nonPreemptive(procs, keyFn) {
+    var gantt = [];
+    var t = 0, done = 0, n = procs.length;
+    while (done < n) {
+      var ready = procs.filter(function (p) { return p.remaining > 0 && p.arrival <= t; });
+      if (ready.length === 0) {
+        var nextArr = Math.min.apply(null, procs.filter(function (p) { return p.remaining > 0; }).map(function (p) { return p.arrival; }));
+        gantt.push({ id: null, start: t, end: nextArr });
+        t = nextArr;
+        continue;
+      }
+      ready.sort(function (a, b) { return keyFn(a) - keyFn(b) || a.arrival - b.arrival || a.index - b.index; });
+      var p = ready[0];
+      gantt.push({ id: p.id, start: t, end: t + p.remaining });
+      t += p.remaining;
+      p.remaining = 0;
+      p.completion = t;
+      done++;
+    }
+    return gantt;
+  }
+
+  // Preemptive selection by keyFn (SRTF: remaining; Priority-P: priority).
+  function preemptive(procs, keyFn) {
+    var gantt = [];
+    var t = 0, done = 0, n = procs.length;
+    while (done < n) {
+      var ready = procs.filter(function (p) { return p.remaining > 0 && p.arrival <= t; });
+      if (ready.length === 0) {
+        var nextArr = Math.min.apply(null, procs.filter(function (p) { return p.remaining > 0; }).map(function (p) { return p.arrival; }));
+        gantt.push({ id: null, start: t, end: nextArr });
+        t = nextArr;
+        continue;
+      }
+      ready.sort(function (a, b) { return keyFn(a) - keyFn(b) || a.arrival - b.arrival || a.index - b.index; });
+      var p = ready[0];
+      var futureArrivals = procs.filter(function (q) { return q.remaining > 0 && q.arrival > t; }).map(function (q) { return q.arrival; });
+      var nextEvent = futureArrivals.length ? Math.min.apply(null, futureArrivals) : Infinity;
+      var runUntil = Math.min(t + p.remaining, nextEvent);
+      gantt.push({ id: p.id, start: t, end: runUntil });
+      p.remaining -= runUntil - t;
+      t = runUntil;
+      if (p.remaining === 0) { p.completion = t; done++; }
+    }
+    return gantt;
+  }
+
+  // Round Robin with the course rule: arrivals during a slice join the queue
+  // BEFORE the process that just used up its quantum.
+  function roundRobin(procs, quantum) {
+    var gantt = [], trace = [];
+    var t = 0, done = 0, n = procs.length;
+    var inQueue = procs.map(function () { return false; });
+    var queue = [];
+    function enqueueArrivals(upTo) {
+      procs
+        .filter(function (p) { return p.remaining > 0 && !inQueue[p.index] && p.arrival <= upTo; })
+        .sort(function (a, b) { return a.arrival - b.arrival || a.index - b.index; })
+        .forEach(function (p) { inQueue[p.index] = true; queue.push(p); });
+    }
+    enqueueArrivals(0);
+    // handle arrivals at t=0 only; if none, jump to first arrival
+    if (queue.length === 0) {
+      var first = Math.min.apply(null, procs.map(function (p) { return p.arrival; }));
+      if (first > 0) { gantt.push({ id: null, start: 0, end: first }); t = first; }
+      enqueueArrivals(t);
+    }
+    while (done < n) {
+      if (queue.length === 0) {
+        var nextArr = Math.min.apply(null, procs.filter(function (p) { return p.remaining > 0 && !inQueue[p.index]; }).map(function (p) { return p.arrival; }));
+        gantt.push({ id: null, start: t, end: nextArr });
+        t = nextArr;
+        enqueueArrivals(t);
+        continue;
+      }
+      var p = queue.shift();
+      var slice = Math.min(quantum, p.remaining);
+      var start = t;
+      t += slice;
+      p.remaining -= slice;
+      enqueueArrivals(t); // new arrivals first (course rule)
+      if (p.remaining === 0) {
+        p.completion = t;
+        done++;
+        trace.push({ id: p.id, start: start, end: t, note: "finishes", queue: queue.map(function (q) { return q.id; }) });
+      } else {
+        queue.push(p); // then the preempted process
+        trace.push({ id: p.id, start: start, end: t, note: p.remaining + " remaining", queue: queue.map(function (q) { return q.id; }) });
+      }
+      gantt.push({ id: p.id, start: start, end: t });
+    }
+    return { gantt: gantt, trace: trace };
+  }
+
+  var ALGORITHMS = [
+    { key: "fcfs", name: "First-Come, First-Served (FCFS)", needsQuantum: false, needsPriority: false },
+    { key: "sjf", name: "Shortest Job First (SJF, non-preemptive)", needsQuantum: false, needsPriority: false },
+    { key: "srtf", name: "Shortest Remaining Time First (SRTF, preemptive)", needsQuantum: false, needsPriority: false },
+    { key: "priority-np", name: "Priority (non-preemptive)", needsQuantum: false, needsPriority: true },
+    { key: "priority-p", name: "Priority (preemptive)", needsQuantum: false, needsPriority: true },
+    { key: "rr", name: "Round Robin (RR)", needsQuantum: true, needsPriority: false },
+  ];
+
+  return { run: run, ALGORITHMS: ALGORITHMS };
+});
+
+</script>
+<script>
+/* CPU Scheduling Simulator - UI logic */
+(function () {
+  "use strict";
+  var CS = window.CpuScheduler;
+  var PALETTE = ["#4f8cff", "#ff6b6b", "#38c172", "#f7b731", "#a55eea", "#20bf6b", "#fa8231", "#0fb9b1", "#eb3b5a", "#778ca3", "#8854d0", "#2bcbba"];
+
+  var procCounter = 0;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function addProcessRow(arrival, burst, priority) {
+    procCounter++;
+    var tbody = document.getElementById("proc-body");
+    var tr = el("tr");
+    tr.appendChild(el("td", "pid", "P" + procCounter));
+    [["arrival", arrival], ["burst", burst], ["priority", priority]].forEach(function (pair) {
+      var td = el("td");
+      var input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.className = pair[0];
+      input.value = pair[1] === undefined ? "" : pair[1];
+      td.appendChild(input);
+      tr.appendChild(td);
+    });
+    var tdDel = el("td");
+    var btn = el("button", "del-btn", "x");
+    btn.title = "Remove process";
+    btn.onclick = function () { tr.remove(); };
+    tdDel.appendChild(btn);
+    tr.appendChild(tdDel);
+    tbody.appendChild(tr);
+  }
+
+  function readProcesses() {
+    var rows = document.querySelectorAll("#proc-body tr");
+    var procs = [];
+    var error = null;
+    rows.forEach(function (tr) {
+      var id = tr.querySelector(".pid").textContent;
+      var arrival = tr.querySelector(".arrival").value;
+      var burst = tr.querySelector(".burst").value;
+      var priority = tr.querySelector(".priority").value;
+      if (arrival === "" || burst === "") { error = "Every process needs an arrival time and a burst time."; return; }
+      arrival = Number(arrival); burst = Number(burst);
+      if (arrival < 0 || burst <= 0) { error = "Arrival must be >= 0 and burst must be > 0 (" + id + ")."; return; }
+      procs.push({ id: id, arrival: arrival, burst: burst, priority: priority === "" ? null : Number(priority) });
+    });
+    if (!error && procs.length === 0) error = "Add at least one process.";
+    if (!error) {
+      var needsP = selectedAlgorithms().some(function (k) { return k.indexOf("priority") === 0; });
+      if (needsP && procs.some(function (p) { return p.priority === null; }))
+        error = "Priority scheduling needs a priority number for every process (smaller number = higher priority).";
+    }
+    return { procs: procs, error: error };
+  }
+
+  function selectedAlgorithms() {
+    var boxes = document.querySelectorAll(".alg-check:checked");
+    return Array.prototype.map.call(boxes, function (b) { return b.value; });
+  }
+
+  function colorFor(id) {
+    var n = parseInt(String(id).replace(/\D/g, ""), 10) || 0;
+    return PALETTE[(n - 1) % PALETTE.length];
+  }
+
+  function renderGantt(container, gantt) {
+    var total = gantt.length ? gantt[gantt.length - 1].end : 0;
+    if (total <= 0) return;
+    var chart = el("div", "gantt");
+    var times = el("div", "gantt-times");
+    gantt.forEach(function (seg) {
+      var w = ((seg.end - seg.start) / total) * 100;
+      var block = el("div", "gantt-block" + (seg.id === null ? " idle" : ""), seg.id === null ? "Idle" : seg.id);
+      block.style.width = w + "%";
+      if (seg.id !== null) block.style.background = colorFor(seg.id);
+      block.title = (seg.id === null ? "Idle" : seg.id) + ": " + seg.start + " - " + seg.end;
+      chart.appendChild(block);
+    });
+    // time markers at each boundary
+    var marks = [];
+    gantt.forEach(function (seg) { if (marks.indexOf(seg.start) < 0) marks.push(seg.start); });
+    marks.push(total);
+    marks.forEach(function (m) {
+      var tick = el("span", "tick", String(m));
+      tick.style.left = (m / total) * 100 + "%";
+      times.appendChild(tick);
+    });
+    container.appendChild(chart);
+    container.appendChild(times);
+  }
+
+  function renderTable(container, rows, showPriority) {
+    var table = el("table", "results-table");
+    var head = el("tr");
+    ["Process", "Arrival", "Burst"].concat(showPriority ? ["Priority"] : []).concat(["Completion", "Turnaround", "Waiting"]).forEach(function (h) {
+      head.appendChild(el("th", null, h));
+    });
+    table.appendChild(head);
+    rows.forEach(function (r) {
+      var tr = el("tr");
+      var pid = el("td", "pid-cell", r.id);
+      pid.style.color = colorFor(r.id);
+      tr.appendChild(pid);
+      tr.appendChild(el("td", null, String(r.arrival)));
+      tr.appendChild(el("td", null, String(r.burst)));
+      if (showPriority) tr.appendChild(el("td", null, String(r.priority)));
+      tr.appendChild(el("td", null, String(r.completion)));
+      tr.appendChild(el("td", null, String(r.turnaround)));
+      tr.appendChild(el("td", null, String(r.waiting)));
+      table.appendChild(tr);
+    });
+    container.appendChild(table);
+  }
+
+  function renderTrace(container, trace) {
+    var det = el("details", "trace");
+    det.appendChild(el("summary", null, "Ready queue after each slice"));
+    var ol = el("ol");
+    trace.forEach(function (step) {
+      ol.appendChild(el("li", null,
+        step.id + " runs " + step.start + "-" + step.end + " (" + step.note + "). Ready queue: " +
+        (step.queue.length ? step.queue.join(", ") : "empty")));
+    });
+    det.appendChild(ol);
+    container.appendChild(det);
+  }
+
+  function runAll() {
+    var read = readProcesses();
+    var errBox = document.getElementById("error");
+    errBox.textContent = "";
+    if (read.error) { errBox.textContent = read.error; return; }
+    var algs = selectedAlgorithms();
+    if (algs.length === 0) { errBox.textContent = "Select at least one algorithm."; return; }
+    var quantum = Number(document.getElementById("quantum").value);
+    if (algs.indexOf("rr") >= 0 && (!quantum || quantum <= 0)) { errBox.textContent = "Round Robin needs a time quantum > 0."; return; }
+
+    var results = document.getElementById("results");
+    results.innerHTML = "";
+    var summary = [];
+
+    algs.forEach(function (key) {
+      var meta = CS.ALGORITHMS.filter(function (a) { return a.key === key; })[0];
+      var res = CS.run(read.procs, key, { quantum: quantum });
+      summary.push({ name: meta.name, avgWT: res.avgWaiting, avgTAT: res.avgTurnaround });
+
+      var card = el("section", "card");
+      card.appendChild(el("h2", null, meta.name));
+      renderGantt(card, res.gantt);
+      renderTable(card, res.rows, meta.needsPriority);
+      var avgs = el("div", "averages");
+      avgs.appendChild(el("span", "avg-chip", "Average Waiting Time = " + res.avgWaiting));
+      avgs.appendChild(el("span", "avg-chip", "Average Turnaround Time = " + res.avgTurnaround));
+      card.appendChild(avgs);
+      if (key === "rr" && res.trace.length) renderTrace(card, res.trace);
+      results.appendChild(card);
+    });
+
+    if (summary.length > 1) {
+      var best = summary.slice().sort(function (a, b) { return a.avgWT - b.avgWT; })[0];
+      var card = el("section", "card summary-card");
+      card.appendChild(el("h2", null, "Comparison"));
+      var table = el("table", "results-table");
+      var head = el("tr");
+      ["Algorithm", "Avg Waiting", "Avg Turnaround"].forEach(function (h) { head.appendChild(el("th", null, h)); });
+      table.appendChild(head);
+      summary.forEach(function (s) {
+        var tr = el("tr");
+        if (s === best) tr.className = "best-row";
+        tr.appendChild(el("td", null, s.name));
+        tr.appendChild(el("td", null, String(s.avgWT)));
+        tr.appendChild(el("td", null, String(s.avgTAT)));
+        table.appendChild(tr);
+      });
+      card.appendChild(table);
+      card.appendChild(el("p", "best-note", "Lowest average waiting time: " + best.name + " (" + best.avgWT + ")"));
+      results.insertBefore(card, results.firstChild);
+    }
+    results.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function loadSample(which) {
+    document.getElementById("proc-body").innerHTML = "";
+    procCounter = 0;
+    var rows;
+    if (which === "priority") {
+      rows = [[0, 7, 3], [2, 4, 1], [4, 1, 4], [5, 4, 2], [6, 3, 5]];
+      document.getElementById("quantum").value = 3;
+    } else if (which === "rr") {
+      rows = [[0, 5, ""], [1, 4, ""], [2, 2, ""], [4, 1, ""]];
+      document.getElementById("quantum").value = 3;
+    } else {
+      rows = [[0, 8, 3], [1, 4, 1], [2, 9, 4], [3, 5, 2]];
+      document.getElementById("quantum").value = 2;
+    }
+    rows.forEach(function (r) { addProcessRow(r[0], r[1], r[2]); });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.getElementById("add-proc").onclick = function () { addProcessRow("", "", ""); };
+    document.getElementById("clear").onclick = function () {
+      document.getElementById("proc-body").innerHTML = "";
+      document.getElementById("results").innerHTML = "";
+      document.getElementById("error").textContent = "";
+      procCounter = 0;
+    };
+    document.getElementById("run").onclick = runAll;
+    document.getElementById("sample-default").onclick = function () { loadSample("default"); };
+    document.getElementById("sample-priority").onclick = function () { loadSample("priority"); };
+    document.getElementById("sample-rr").onclick = function () { loadSample("rr"); };
+    loadSample("default");
+    if (/[?&]autorun/.test(location.search)) runAll();
+  });
+})();
+
+</script>
+</body>
+</html>
